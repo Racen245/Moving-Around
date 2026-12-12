@@ -16,7 +16,8 @@
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
+      height: 100vh;
+      height: 100dvh;
       overflow: hidden;
       font-family: system-ui, -apple-system, sans-serif;
       background: #ffffff;
@@ -27,6 +28,7 @@
       display: flex;
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       overflow: hidden;
     }
 
@@ -34,7 +36,8 @@
     #stage {
       position: relative;
       flex: 1;
-      height: 100vh;
+      min-width: 0;
+      height: 100%;
       background-color: #ffffff;
       background-repeat: repeat-x;
       background-size: auto 100%;
@@ -45,7 +48,8 @@
     /* Colorful Green Vertical UI Sidebar Outside Main Stage */
     #sidebar {
       width: 112px;
-      height: 100vh;
+      height: 100%;
+      flex-shrink: 0;
       background: linear-gradient(180deg, #76b914 0%, #5e9a0b 100%);
       border-left: 5px solid #457306;
       box-shadow: inset 4px 0 0 rgba(255, 255, 255, 0.25);
@@ -53,8 +57,8 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 14px;
-      padding: 12px 8px;
+      gap: 12px;
+      padding: 8px;
       z-index: 1000;
     }
 
@@ -113,7 +117,7 @@
       border-radius: 26px;
       box-shadow: 0 8px 0 #0f172a;
       z-index: 999;
-      max-height: 92vh;
+      max-height: 92dvh;
       overflow-y: auto;
     }
 
@@ -216,6 +220,56 @@
 
     .celebrate {
       animation: celebrateBounce 0.45s ease-out;
+    }
+
+    /* Short-height / Landscape phone & tablet adjustment */
+    @media (max-height: 500px) {
+      #sidebar {
+        width: 72px;
+        gap: 6px;
+        padding: 6px 4px;
+        justify-content: space-evenly;
+        border-left-width: 3px;
+      }
+
+      .tool-btn {
+        width: 52px;
+        height: 52px;
+        border-width: 3px;
+        outline-width: 2px;
+        box-shadow: 0 3px 0 rgba(15, 23, 42, 0.28);
+      }
+
+      .tool-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .tool-label {
+        font-size: 7.5px;
+      }
+
+      #drawer {
+        top: 50%;
+        right: 8px;
+        transform: translateY(-50%);
+        max-height: 94dvh;
+        padding: 8px;
+        gap: 6px;
+        border-radius: 18px;
+      }
+
+      .picker-card {
+        width: 84px;
+        height: 58px;
+        border-radius: 12px;
+        padding: 4px;
+      }
+
+      #close-drawer-btn svg {
+        width: 32px;
+        height: 32px;
+      }
     }
   </style>
 </head>
@@ -616,6 +670,16 @@
     /* ==========================================================================
        6. SPAWNING, POSITIONING & UNBOARDING ENTITIES
        ========================================================================== */
+    function getScaledSize(baseW, baseH) {
+      const widthScale = stage.clientWidth / 900;
+      const heightScale = stage.clientHeight / 620;
+      const scale = Math.min(1, Math.max(0.45, Math.min(widthScale, heightScale)));
+      return {
+        width: Math.round(baseW * scale),
+        height: Math.round(baseH * scale)
+      };
+    }
+
     function spawnVehicle(vType) {
       saveHistory();
       ToddlerSFX.vehPick();
@@ -624,7 +688,8 @@
 
       const stageW = stage.clientWidth;
       const stageH = stage.clientHeight;
-      const offset = (entities.filter(e => e.kind === 'vehicle').length % 4) * 24;
+      const { width, height } = getScaledSize(cfg.width, cfg.height);
+      const offset = (entities.filter(e => e.kind === 'vehicle').length % 4) * 20;
 
       entities.push({
         id: 'ent_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -632,10 +697,10 @@
         vType,
         dir: 'right',
         boarded: false,
-        x: Math.round(stageW * 0.25 + offset),
-        y: Math.round(stageH * 0.54 + (offset * 0.3)),
-        width: cfg.width,
-        height: cfg.height,
+        x: Math.max(10, Math.min(stageW - width - 10, Math.round(stageW * 0.22 + offset))),
+        y: Math.max(10, Math.min(stageH - height - 10, Math.round(stageH * 0.54 + (offset * 0.25)))),
+        width,
+        height,
         z: ++zCounter
       });
       renderEntities();
@@ -645,14 +710,15 @@
       const cfg = ASSETS.rabbits[rType];
       const stageW = stage.clientWidth;
       const stageH = stage.clientHeight;
+      const { width, height } = getScaledSize(cfg.width, cfg.height);
 
       let spawnX, spawnY;
       if (matchingVeh) {
-        spawnX = Math.min(stageW - cfg.width - 14, matchingVeh.x + matchingVeh.width + 18);
-        spawnY = Math.min(stageH - cfg.height - 14, matchingVeh.y + (matchingVeh.height - cfg.height) * 0.65);
+        spawnX = Math.min(stageW - width - 14, matchingVeh.x + matchingVeh.width + 14);
+        spawnY = Math.max(10, Math.min(stageH - height - 14, matchingVeh.y + (matchingVeh.height - height) * 0.65));
       } else {
-        spawnX = Math.round(stageW * 0.58);
-        spawnY = Math.round(stageH * 0.58);
+        spawnX = Math.max(10, Math.min(stageW - width - 14, Math.round(stageW * 0.58)));
+        spawnY = Math.max(10, Math.min(stageH - height - 14, Math.round(stageH * 0.58)));
       }
 
       const rabbitEnt = {
@@ -661,8 +727,8 @@
         rType,
         x: Math.round(spawnX),
         y: Math.round(spawnY),
-        width: cfg.width,
-        height: cfg.height,
+        width,
+        height,
         z: ++zCounter
       };
 
