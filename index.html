@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Toddler Bunny Vehicles Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #ffffff;
+    }
+
+    /* Main Layout: Play Stage on Left + Colorful Vertical Sidebar on Right */
+    #app {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Play Stage (Starts as clean white screen, scrolls horizontally when set) */
+    #stage {
+      position: relative;
+      flex: 1;
+      height: 100vh;
+      background-color: #ffffff;
+      background-repeat: repeat-x;
+      background-size: auto 100%;
+      background-position: 0px bottom;
+      overflow: hidden;
+    }
+
+    /* Colorful Green Vertical UI Sidebar Outside Main Stage */
+    #sidebar {
+      width: 112px;
+      height: 100vh;
+      background: linear-gradient(180deg, #76b914 0%, #5e9a0b 100%);
+      border-left: 5px solid #457306;
+      box-shadow: inset 4px 0 0 rgba(255, 255, 255, 0.25);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 12px 8px;
+      z-index: 1000;
+    }
+
+    .tool-btn {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 4px solid #ffffff;
+      outline: 3px solid #64748b;
+      cursor: pointer;
+      box-shadow: 0 5px 0 rgba(15, 23, 42, 0.28);
+      transition: transform 0.08s, filter 0.15s;
+      padding: 4px;
+      color: #ffffff;
+    }
+
+    /* Distinct circular colors inspired by the reference panel */
+    #btn-backgrounds { background: radial-gradient(circle at 35% 30%, #38bdf8, #0284c7); }
+    #btn-vehicles    { background: radial-gradient(circle at 35% 30%, #f472b6, #db2777); }
+    #btn-rabbits     { background: radial-gradient(circle at 35% 30%, #a78bfa, #7c3aed); }
+    #btn-undo        { background: radial-gradient(circle at 35% 30%, #fbbf24, #d97706); }
+    #btn-erase       { background: radial-gradient(circle at 35% 30%, #fb7185, #e11d48); }
+
+    .tool-btn:active, .tool-btn.active {
+      transform: translateY(3px) scale(0.96);
+      box-shadow: 0 2px 0 rgba(15, 23, 42, 0.28);
+      filter: brightness(1.08);
+    }
+
+    .tool-label {
+      font-size: 10px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(15, 23, 42, 0.55);
+      margin-top: 1px;
+      letter-spacing: 0.2px;
+    }
+
+    /* Slide-out Picker Drawer (Opens beside the right sidebar) */
+    #drawer {
+      position: absolute;
+      top: 50%;
+      right: 16px;
+      transform: translateY(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      background: rgba(255, 255, 255, 0.97);
+      padding: 16px;
+      border: 4px solid #0f172a;
+      border-radius: 26px;
+      box-shadow: 0 8px 0 #0f172a;
+      z-index: 999;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    #drawer.open {
+      display: flex;
+      animation: popIn 0.15s ease-out;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translate(12px, -50%) scale(0.95); }
+      to   { opacity: 1; transform: translate(0, -50%) scale(1); }
+    }
+
+    .picker-card {
+      width: 124px;
+      height: 96px;
+      background: #f1f5f9;
+      border: 3.5px solid #0f172a;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #0f172a;
+      overflow: hidden;
+      padding: 6px;
+      transition: transform 0.1s;
+    }
+
+    .picker-card:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0f172a;
+    }
+
+    .picker-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .picker-card.bg-thumb {
+      padding: 0;
+    }
+
+    .picker-card.bg-thumb img {
+      object-fit: cover;
+    }
+
+    #close-drawer-btn {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+
+    #close-drawer-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* Interactive Stage Entities (Vehicles & Rabbits) */
+    .entity {
+      position: absolute;
+      cursor: grab;
+      transform-origin: center center;
+      transition: filter 0.15s;
+    }
+
+    .entity.dragging {
+      cursor: grabbing;
+      z-index: 900 !important;
+      filter: drop-shadow(0 12px 10px rgba(15, 23, 42, 0.25));
+    }
+
+    .entity.drop-target {
+      filter: drop-shadow(0 0 16px #facc15) drop-shadow(0 0 6px #f97316);
+      transform: scale(1.06);
+    }
+
+    .entity img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      display: block;
+    }
+
+    /* Celebratory Bounce Animation */
+    @keyframes celebrateBounce {
+      0%   { transform: scale(1); }
+      30%  { transform: scale(1.16) rotate(-3deg); }
+      60%  { transform: scale(0.95) rotate(3deg); }
+      80%  { transform: scale(1.05); }
+      100% { transform: scale(1); }
+    }
+
+    .celebrate {
+      animation: celebrateBounce 0.45s ease-out;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="app">
+    <!-- Left / Main Play Stage -->
+    <div id="stage">
+      <!-- Slide-out Picker Drawer -->
+      <div id="drawer"></div>
+    </div>
+
+    <!-- Right-Side Vertical UI Toolbar Outside Main Stage -->
+    <aside id="sidebar">
+      <button class="tool-btn" id="btn-backgrounds" title="Backgrounds"></button>
+      <button class="tool-btn" id="btn-vehicles" title="Vehicles"></button>
+      <button class="tool-btn" id="btn-rabbits" title="Rabbits"></button>
+      <button class="tool-btn" id="btn-undo" title="Undo"></button>
+      <button class="tool-btn" id="btn-erase" title="Erase All"></button>
+    </aside>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       1. ASSET MANIFEST & THEME PAIRING (Land / Sea / Sky)
+       ========================================================================== */
+    const ASSETS = {
+      backgrounds: [
+        { id: 'city',  theme: 'land', label: 'City',  src: 'backgrounds/city.png' },
+        { id: 'ocean', theme: 'sea',  label: 'Ocean', src: 'backgrounds/ocean.png' },
+        { id: 'sky',   theme: 'sky',  label: 'Sky',   src: 'backgrounds/sky_background.png' }
+      ],
+      vehicles: {
+        car: {
+          theme: 'land',
+          label: 'Car',
+          empty:   { right: 'empty_vehicles/car_facing_right.png',   left: 'empty_vehicles/car_facing_left.png' },
+          boarded: { right: 'rabbit_in_vehicles/car_with_bunny_right.png', left: 'rabbit_in_vehicles/car_with_bunny_left.png' },
+          width: 270,
+          height: 190
+        },
+        sub: {
+          theme: 'sea',
+          label: 'Submarine',
+          empty:   { right: 'empty_vehicles/sub_facing_right.png',   left: 'empty_vehicles/sub_facing_left.png' },
+          boarded: { right: 'rabbit_in_vehicles/sub_with_bunny_right.png', left: 'rabbit_in_vehicles/sub_with_bunny_left.png' },
+          width: 280,
+          height: 200
+        },
+        plane: {
+          theme: 'sky',
+          label: 'Airplane',
+          empty:   { right: 'empty_vehicles/plane_facing_right.png', left: 'empty_vehicles/plane_facing_Ieft.png' },
+          boarded: { right: 'rabbit_in_vehicles/bunny_in_plane_right.png', left: 'rabbit_in_vehicles/bunny_in_plane_left.png' },
+          width: 290,
+          height: 205
+        }
+      },
+      rabbits: {
+        car:   { theme: 'land', label: 'Driver Bunny', src: 'rabbits/car_rabbit.png',      width: 115, height: 145 },
+        sub:   { theme: 'sea',  label: 'Sailor Bunny', src: 'rabbits/sailor_rabbit.png',   width: 115, height: 145 },
+        plane: { theme: 'sky',  label: 'Pilot Bunny',  src: 'rabbits/airplane_rabbit.png', width: 115, height: 145 }
+      }
+    };
+
+    /* ==========================================================================
+       2. INLINE SVG UI ICONS
+       ========================================================================== */
+    const ToddlerIcons = {
+      backgrounds: `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><rect x="7" y="12" width="50" height="40" rx="8" fill="#BAE6FD" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/><circle cx="44" cy="24" r="5.5" fill="#FACC15"/><path d="M9 48L23 31L34 44L42 36L55 48V46C55 49.3 52.3 52 49 52H15C11.7 52 9 49.3 9 46V48Z" fill="#4ADE80"/></svg>`,
+      vehicles:    `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><path d="M15 35L20 21C21.2 18.5 23.8 17 26.8 17H37.2C40.2 17 42.8 18.5 44 21L49 34H54C55.7 34 57 35.3 57 37V43C57 44.7 55.7 46 54 46H10C8.3 46 7 44.7 7 43V38C7 36.3 8.3 35 10 35H15Z" fill="#FACC15" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round"/><circle cx="19" cy="46" r="6" fill="#1E293B" stroke="#FFFFFF" stroke-width="3"/><circle cx="45" cy="46" r="6" fill="#1E293B" stroke="#FFFFFF" stroke-width="3"/></svg>`,
+      rabbits:     `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><ellipse cx="24" cy="18" rx="5" ry="12.5" fill="#FFFFFF"/><ellipse cx="40" cy="18" rx="5" ry="12.5" fill="#FFFFFF"/><circle cx="32" cy="41" r="15" fill="#FFFFFF"/><circle cx="26.5" cy="39" r="2.4" fill="#1E293B"/><circle cx="37.5" cy="39" r="2.4" fill="#1E293B"/><circle cx="32" cy="44" r="2.5" fill="#FB7185"/></svg>`,
+      undo:        `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><path d="M26 15L11 28L26 41V33C35.5 33 42 36.8 45.8 46C47.5 33 40 23 26 23V15Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      eraseAll:    `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><path d="M17 23H47L44.3 51C44 53.3 42.1 55 39.8 55H24.2C21.9 55 20 53.3 19.7 51L17 23Z" fill="#FFFFFF"/><rect x="12" y="16" width="40" height="6.5" rx="3.25" fill="#FFFFFF"/><path d="M27 16V12C27 10.6 28.1 9.5 29.5 9.5H34.5C35.9 9.5 37 10.6 37 12V16" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/></svg>`,
+      closeX:      `<svg viewBox="0 0 64 64" width="50" height="50" fill="none"><circle cx="32" cy="32" r="26" fill="#EF4444" stroke="#0F172A" stroke-width="5"/><path d="M22 22L42 42M42 22L22 42" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/></svg>`
+    };
+
+    /* ==========================================================================
+       3. AUDIO SYSTEM (UI Synthesizer + Guarded Drag-Only Vehicle MP3 Loops)
+       ========================================================================== */
+    const VEHICLE_AUDIO_FILES = {
+      car:   'sounds/car.mp3',
+      plane: 'sounds/plane.mp3',
+      sub:   'sounds/submarine.mp3'
+    };
+
+    const vehicleLoops = {};
+    Object.entries(VEHICLE_AUDIO_FILES).forEach(([key, path]) => {
+      const audio = new Audio(path);
+      audio.preload = 'auto';
+      audio.loop = true;
+      vehicleLoops[key] = audio;
+    });
+
+    let activeVehicleType = null;
+    let fallbackLoop = null;
+
+    function startFallbackEngineLoop(vType) {
+      if (fallbackLoop) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume();
+
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = vType === 'plane' ? 'sawtooth' : 'triangle';
+      const baseFreq = vType === 'car' ? 95 : vType === 'plane' ? 130 : 110;
+      osc.frequency.setValueAtTime(baseFreq, ctx.currentTime);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(vType === 'sub' ? 280 : 360, ctx.currentTime);
+
+      gain.gain.setValueAtTime(0.001, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.07, ctx.currentTime + 0.08);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+
+      fallbackLoop = { ctx, osc, gain };
+    }
+
+    function stopFallbackEngineLoop() {
+      if (!fallbackLoop) return;
+      try {
+        const { ctx, osc, gain } = fallbackLoop;
+        gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.02);
+        setTimeout(() => {
+          try { osc.stop(); ctx.close(); } catch (_) {}
+        }, 80);
+      } catch (_) {}
+      fallbackLoop = null;
+    }
+
+    function startVehicleDragSound(vType) {
+      if (activeVehicleType === vType) return;
+
+      stopVehicleDragSound();
+      activeVehicleType = vType;
+
+      const clip = vehicleLoops[vType];
+      if (clip) {
+        clip.currentTime = 0;
+        clip.play().catch(() => {
+          startFallbackEngineLoop(vType);
+        });
+      } else {
+        startFallbackEngineLoop(vType);
+      }
+    }
+
+    function stopVehicleDragSound() {
+      if (activeVehicleType && vehicleLoops[activeVehicleType]) {
+        const clip = vehicleLoops[activeVehicleType];
+        clip.pause();
+        clip.currentTime = 0;
+      }
+      activeVehicleType = null;
+      stopFallbackEngineLoop();
+    }
+
+    const ToddlerSFX = (() => {
+      let ctx = null;
+      let lastDragTime = 0;
+
+      function ensureContext() {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+      }
+
+      function playTone({ type = 'sine', startFreq = 440, endFreq = 440, duration = 0.2, delay = 0, gainPeak = 0.24, attack = 0.015 }) {
+        const audio = ensureContext();
+        const now = audio.currentTime + delay;
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(startFreq, now);
+        if (endFreq !== startFreq) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(gainPeak, now + attack);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(audio.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        bgPick() {
+          playTone({ type: 'sine', startFreq: 523.25, endFreq: 523.25, duration: 0.22, delay: 0, gainPeak: 0.2 });
+          playTone({ type: 'sine', startFreq: 659.25, endFreq: 659.25, duration: 0.32, delay: 0.09, gainPeak: 0.22 });
+        },
+        vehPick() {
+          playTone({ type: 'triangle', startFreq: 260, endFreq: 580, duration: 0.14, gainPeak: 0.26, attack: 0.008 });
+        },
+        rabbitClick() {
+          playTone({ type: 'sine', startFreq: 380, endFreq: 760, duration: 0.12, delay: 0, gainPeak: 0.22 });
+          playTone({ type: 'sine', startFreq: 620, endFreq: 880, duration: 0.14, delay: 0.09, gainPeak: 0.2 });
+        },
+        boardSuccess() {
+          [523.25, 659.25, 783.99, 1046.50].forEach((freq, i, arr) => {
+            playTone({
+              type: 'triangle',
+              startFreq: freq,
+              endFreq: freq,
+              duration: i === arr.length - 1 ? 0.38 : 0.16,
+              delay: i * 0.08,
+              gainPeak: 0.25
+            });
+          });
+        },
+        rabbitDragTick() {
+          ensureContext();
+          const now = performance.now();
+          if (now - lastDragTime < 145) return;
+          lastDragTime = now;
+          const pitch = 340 + Math.random() * 90;
+          playTone({ type: 'sine', startFreq: pitch, endFreq: pitch * 1.15, duration: 0.07, gainPeak: 0.09 });
+        },
+        uiClear() {
+          playTone({ type: 'sine', startFreq: 480, endFreq: 210, duration: 0.22, gainPeak: 0.2 });
+        }
+      };
+    })();
+
+    /* ==========================================================================
+       4. GAME STATE & EXCLUSIVE FILTERING
+       ========================================================================== */
+    const stage = document.getElementById('stage');
+    const drawer = document.getElementById('drawer');
+
+    let entities = [];
+    let historyStack = [];
+    let zCounter = 10;
+    let activeDrawer = null;
+    let activeTheme = null;
+    let activeBgId = null;
+    let bgScrollX = 0;
+
+    const toolbarSetup = [
+      { id: 'btn-backgrounds', icon: 'backgrounds', label: 'SCENES',   action: () => toggleDrawer('backgrounds') },
+      { id: 'btn-vehicles',    icon: 'vehicles',    label: 'RIDES',    action: () => toggleDrawer('vehicles') },
+      { id: 'btn-rabbits',     icon: 'rabbits',     label: 'BUNNIES',  action: () => toggleDrawer('rabbits') },
+      { id: 'btn-undo',        icon: 'undo',        label: 'UNDO',     action: undoLast },
+      { id: 'btn-erase',       icon: 'eraseAll',    label: 'CLEAR',    action: eraseAll }
+    ];
+
+    toolbarSetup.forEach(({ id, icon, label, action }) => {
+      const btn = document.getElementById(id);
+      btn.innerHTML = `${ToddlerIcons[icon]}<span class="tool-label">${label}</span>`;
+      btn.addEventListener('click', action);
+    });
+
+    function saveHistory() {
+      historyStack.push(JSON.stringify({
+        entities,
+        activeTheme,
+        activeBgId,
+        bgScrollX
+      }));
+      if (historyStack.length > 25) historyStack.shift();
+    }
+
+    function applyBackgroundState() {
+      if (!activeBgId) {
+        stage.style.backgroundImage = 'none';
+        stage.style.backgroundColor = '#ffffff';
+      } else {
+        const bg = ASSETS.backgrounds.find(b => b.id === activeBgId);
+        if (bg) {
+          stage.style.backgroundImage = `url('${bg.src}')`;
+          stage.style.backgroundPosition = `${bgScrollX}px bottom`;
+        }
+      }
+    }
+
+    function setBackground(bgId) {
+      saveHistory();
+      const bg = ASSETS.backgrounds.find(b => b.id === bgId);
+      if (!bg) return;
+      activeBgId = bg.id;
+      activeTheme = bg.theme;
+      bgScrollX = 0;
+      applyBackgroundState();
+      ToddlerSFX.bgPick();
+    }
+
+    function undoLast() {
+      stopVehicleDragSound();
+      if (historyStack.length === 0) return;
+      ToddlerSFX.uiClear();
+      const prev = JSON.parse(historyStack.pop());
+      entities = prev.entities;
+      activeTheme = prev.activeTheme;
+      activeBgId = prev.activeBgId;
+      bgScrollX = prev.bgScrollX;
+      applyBackgroundState();
+      renderEntities();
+    }
+
+    function eraseAll() {
+      stopVehicleDragSound();
+      saveHistory();
+      ToddlerSFX.uiClear();
+      entities = [];
+      activeTheme = null;
+      activeBgId = null;
+      bgScrollX = 0;
+      closeDrawer();
+      applyBackgroundState();
+      renderEntities();
+    }
+
+    /* ==========================================================================
+       5. CONTEXTUAL DRAWER WITH MUTUAL EXCLUSION
+       ========================================================================== */
+    function closeDrawer() {
+      activeDrawer = null;
+      drawer.classList.remove('open');
+      drawer.innerHTML = '';
+      document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    }
+
+    function toggleDrawer(type) {
+      if (activeDrawer === type) {
+        closeDrawer();
+        return;
+      }
+      activeDrawer = type;
+      document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`btn-${type}`).classList.add('active');
+
+      drawer.innerHTML = '';
+
+      if (type === 'backgrounds') {
+        const allowedBgs = activeTheme
+          ? ASSETS.backgrounds.filter(bg => bg.theme === activeTheme)
+          : ASSETS.backgrounds;
+
+        allowedBgs.forEach(bg => {
+          const card = document.createElement('div');
+          card.className = 'picker-card bg-thumb';
+          card.innerHTML = `<img src="${bg.src}" alt="${bg.label}" />`;
+          card.addEventListener('click', () => {
+            setBackground(bg.id);
+            closeDrawer();
+          });
+          drawer.appendChild(card);
+        });
+      } else if (type === 'vehicles') {
+        const allowedVehicles = Object.entries(ASSETS.vehicles).filter(
+          ([, cfg]) => !activeTheme || cfg.theme === activeTheme
+        );
+
+        allowedVehicles.forEach(([vType, cfg]) => {
+          const card = document.createElement('div');
+          card.className = 'picker-card';
+          card.innerHTML = `<img src="${cfg.empty.right}" alt="${cfg.label}" />`;
+          card.addEventListener('click', () => {
+            spawnVehicle(vType);
+            closeDrawer();
+          });
+          drawer.appendChild(card);
+        });
+      } else if (type === 'rabbits') {
+        const allowedRabbits = Object.entries(ASSETS.rabbits).filter(
+          ([, cfg]) => !activeTheme || cfg.theme === activeTheme
+        );
+
+        allowedRabbits.forEach(([rType, cfg]) => {
+          const card = document.createElement('div');
+          card.className = 'picker-card';
+          card.innerHTML = `<img src="${cfg.src}" alt="${cfg.label}" />`;
+          card.addEventListener('click', () => {
+            spawnRabbit(rType);
+            closeDrawer();
+          });
+          drawer.appendChild(card);
+        });
+      }
+
+      const closeBtn = document.createElement('button');
+      closeBtn.id = 'close-drawer-btn';
+      closeBtn.innerHTML = ToddlerIcons.closeX;
+      closeBtn.title = 'Close';
+      closeBtn.addEventListener('click', closeDrawer);
+      drawer.appendChild(closeBtn);
+
+      drawer.classList.add('open');
+    }
+
+    /* ==========================================================================
+       6. SPAWNING, POSITIONING & UNBOARDING ENTITIES
+       ========================================================================== */
+    function spawnVehicle(vType) {
+      saveHistory();
+      ToddlerSFX.vehPick();
+      const cfg = ASSETS.vehicles[vType];
+      activeTheme = cfg.theme;
+
+      const stageW = stage.clientWidth;
+      const stageH = stage.clientHeight;
+      const offset = (entities.filter(e => e.kind === 'vehicle').length % 4) * 24;
+
+      entities.push({
+        id: 'ent_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        kind: 'vehicle',
+        vType,
+        dir: 'right',
+        boarded: false,
+        x: Math.round(stageW * 0.25 + offset),
+        y: Math.round(stageH * 0.54 + (offset * 0.3)),
+        width: cfg.width,
+        height: cfg.height,
+        z: ++zCounter
+      });
+      renderEntities();
+    }
+
+    function createRabbitNextToVehicle(rType, matchingVeh) {
+      const cfg = ASSETS.rabbits[rType];
+      const stageW = stage.clientWidth;
+      const stageH = stage.clientHeight;
+
+      let spawnX, spawnY;
+      if (matchingVeh) {
+        spawnX = Math.min(stageW - cfg.width - 14, matchingVeh.x + matchingVeh.width + 18);
+        spawnY = Math.min(stageH - cfg.height - 14, matchingVeh.y + (matchingVeh.height - cfg.height) * 0.65);
+      } else {
+        spawnX = Math.round(stageW * 0.58);
+        spawnY = Math.round(stageH * 0.58);
+      }
+
+      const rabbitEnt = {
+        id: 'ent_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        kind: 'rabbit',
+        rType,
+        x: Math.round(spawnX),
+        y: Math.round(spawnY),
+        width: cfg.width,
+        height: cfg.height,
+        z: ++zCounter
+      };
+
+      entities.push(rabbitEnt);
+      return rabbitEnt;
+    }
+
+    function spawnRabbit(rType) {
+      saveHistory();
+      ToddlerSFX.rabbitClick();
+      const cfg = ASSETS.rabbits[rType];
+      activeTheme = cfg.theme;
+
+      const matchingVeh = [...entities].reverse().find(
+        e => e.kind === 'vehicle' && e.vType === rType
+      );
+
+      createRabbitNextToVehicle(rType, matchingVeh);
+      renderEntities();
+    }
+
+    function unboardVehicle(vehEnt) {
+      if (vehEnt.kind !== 'vehicle' || !vehEnt.boarded) return;
+      saveHistory();
+      vehEnt.boarded = false;
+      const newRabbit = createRabbitNextToVehicle(vehEnt.vType, vehEnt);
+      ToddlerSFX.rabbitClick();
+      renderEntities(newRabbit.id);
+    }
+
+    function getEntitySprite(ent) {
+      if (ent.kind === 'rabbit') {
+        return ASSETS.rabbits[ent.rType].src;
+      }
+      const cfg = ASSETS.vehicles[ent.vType];
+      return ent.boarded ? cfg.boarded[ent.dir] : cfg.empty[ent.dir];
+    }
+
+    function renderEntities(celebrateId = null) {
+      stage.querySelectorAll('.entity').forEach(el => el.remove());
+
+      entities.forEach(ent => {
+        const el = document.createElement('div');
+        el.className = 'entity';
+        el.dataset.id = ent.id;
+        el.style.left = ent.x + 'px';
+        el.style.top = ent.y + 'px';
+        el.style.width = ent.width + 'px';
+        el.style.height = ent.height + 'px';
+        el.style.zIndex = ent.z;
+
+        if (ent.id === celebrateId) {
+          el.classList.add('celebrate');
+        }
+
+        const img = document.createElement('img');
+        img.src = getEntitySprite(ent);
+        el.appendChild(img);
+
+        attachDragAndTap(el, ent);
+        stage.appendChild(el);
+      });
+    }
+
+    /* ==========================================================================
+       7. DRAG-TO-FLIP, CONTINUOUS EDGE SCROLLING, DRAG SOUND & DOUBLE-CLICK UNBOARD
+       ========================================================================== */
+    function attachDragAndTap(el, ent) {
+      let startX = 0, startY = 0;
+      let lastClientX = 0;
+      let origX = 0, origY = 0;
+      let moved = false;
+      let savedDragSnapshot = false;
+      let currentPointerX = 0;
+      let edgeScrollRaf = null;
+      let lastFrameTime = 0;
+      let lastTapTime = 0;
+
+      function updateVehicleSpriteDirection(newDir) {
+        if (ent.dir !== newDir) {
+          ent.dir = newDir;
+          const img = el.querySelector('img');
+          if (img) img.src = getEntitySprite(ent);
+        }
+      }
+
+      function startEdgeScrollLoop() {
+        if (edgeScrollRaf) return;
+        lastFrameTime = performance.now();
+
+        const stepScroll = (now) => {
+          const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+          lastFrameTime = now;
+
+          if (moved && ent.kind === 'vehicle' && activeBgId) {
+            const stageRect = stage.getBoundingClientRect();
+            const relX = currentPointerX - stageRect.left;
+            const maxRight = stage.clientWidth - ent.width;
+
+            if (relX > stage.clientWidth - 24) {
+              const pushAmount = Math.max(24, relX - (stage.clientWidth - 24));
+              const speedPxPerSec = Math.min(900, 220 + pushAmount * 7);
+              bgScrollX -= speedPxPerSec * dt;
+              stage.style.backgroundPosition = `${bgScrollX}px bottom`;
+              ent.x = maxRight;
+              el.style.left = ent.x + 'px';
+              updateVehicleSpriteDirection('right');
+            } else if (relX < 24) {
+              const pushAmount = Math.max(24, 24 - relX);
+              const speedPxPerSec = Math.min(900, 220 + pushAmount * 7);
+              bgScrollX += speedPxPerSec * dt;
+              stage.style.backgroundPosition = `${bgScrollX}px bottom`;
+              ent.x = 0;
+              el.style.left = ent.x + 'px';
+              updateVehicleSpriteDirection('left');
+            }
+          }
+
+          edgeScrollRaf = requestAnimationFrame(stepScroll);
+        };
+
+        edgeScrollRaf = requestAnimationFrame(stepScroll);
+      }
+
+      function stopEdgeScrollLoop() {
+        if (edgeScrollRaf) {
+          cancelAnimationFrame(edgeScrollRaf);
+          edgeScrollRaf = null;
+        }
+      }
+
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        closeDrawer();
+        el.setPointerCapture(e.pointerId);
+
+        startX = e.clientX;
+        startY = e.clientY;
+        lastClientX = e.clientX;
+        currentPointerX = e.clientX;
+        origX = ent.x;
+        origY = ent.y;
+        moved = false;
+        savedDragSnapshot = false;
+
+        ent.z = ++zCounter;
+        el.style.zIndex = ent.z;
+        el.classList.add('dragging');
+      });
+
+      el.addEventListener('pointermove', (e) => {
+        if (!el.hasPointerCapture(e.pointerId)) return;
+
+        currentPointerX = e.clientX;
+        const totalDx = e.clientX - startX;
+        const totalDy = e.clientY - startY;
+        const stepDx = e.clientX - lastClientX;
+        lastClientX = e.clientX;
+
+        if (!moved && (Math.abs(totalDx) > 5 || Math.abs(totalDy) > 5)) {
+          moved = true;
+          if (!savedDragSnapshot) {
+            saveHistory();
+            savedDragSnapshot = true;
+          }
+          if (ent.kind === 'vehicle') {
+            startVehicleDragSound(ent.vType);
+            startEdgeScrollLoop();
+          }
+        }
+
+        if (!moved) return;
+
+        const stageW = stage.clientWidth;
+        const stageH = stage.clientHeight;
+
+        if (ent.kind === 'vehicle') {
+          if (stepDx > 1.2) {
+            updateVehicleSpriteDirection('right');
+          } else if (stepDx < -1.2) {
+            updateVehicleSpriteDirection('left');
+          }
+
+          const maxRight = stageW - ent.width;
+          let nextX = ent.x + stepDx;
+
+          if (nextX > maxRight) {
+            const overflow = nextX - maxRight;
+            nextX = maxRight;
+            if (activeBgId) {
+              bgScrollX -= overflow;
+              stage.style.backgroundPosition = `${bgScrollX}px bottom`;
+            }
+          } else if (nextX < 0) {
+            const overflow = -nextX;
+            nextX = 0;
+            if (activeBgId) {
+              bgScrollX += overflow;
+              stage.style.backgroundPosition = `${bgScrollX}px bottom`;
+            }
+          }
+
+          ent.x = nextX;
+          ent.y = Math.max(10, Math.min(stageH - ent.height - 10, origY + totalDy));
+          el.style.left = ent.x + 'px';
+          el.style.top = ent.y + 'px';
+        } else {
+          ent.x = Math.max(0, Math.min(stageW - ent.width, origX + totalDx));
+          ent.y = Math.max(10, Math.min(stageH - ent.height - 10, origY + totalDy));
+          el.style.left = ent.x + 'px';
+          el.style.top = ent.y + 'px';
+          ToddlerSFX.rabbitDragTick();
+          highlightMatchingVehicle(ent);
+        }
+      });
+
+      function endDrag(e) {
+        stopEdgeScrollLoop();
+        if (el.hasPointerCapture(e.pointerId)) {
+          el.releasePointerCapture(e.pointerId);
+        }
+        el.classList.remove('dragging');
+        clearHighlights();
+
+        if (ent.kind === 'vehicle') {
+          stopVehicleDragSound();
+        }
+
+        if (!moved) {
+          if (ent.kind === 'rabbit') {
+            el.classList.remove('celebrate');
+            void el.offsetWidth;
+            el.classList.add('celebrate');
+            ToddlerSFX.rabbitClick();
+          } else if (ent.kind === 'vehicle' && ent.boarded) {
+            const now = performance.now();
+            if (now - lastTapTime < 350) {
+              lastTapTime = 0;
+              unboardVehicle(ent);
+            } else {
+              lastTapTime = now;
+            }
+          }
+          return;
+        }
+
+        if (ent.kind === 'rabbit') {
+          const targetVeh = findMatchingVehicleUnder(ent);
+          if (targetVeh) {
+            targetVeh.boarded = true;
+            targetVeh.z = ++zCounter;
+            entities = entities.filter(item => item.id !== ent.id);
+            ToddlerSFX.boardSuccess();
+            renderEntities(targetVeh.id);
+          }
+        }
+      }
+
+      el.addEventListener('pointerup', endDrag);
+      el.addEventListener('pointercancel', endDrag);
+    }
+
+    /* ==========================================================================
+       8. COLLISION / PROXIMITY HELPERS FOR BOARDING
+       ========================================================================== */
+    function getCenter(ent) {
+      return {
+        cx: ent.x + ent.width / 2,
+        cy: ent.y + ent.height / 2
+      };
+    }
+
+    function findMatchingVehicleUnder(rabbitEnt) {
+      const { cx, cy } = getCenter(rabbitEnt);
+      return entities.find(item => {
+        if (item.kind !== 'vehicle') return false;
+        if (item.boarded) return false;
+        if (item.vType !== rabbitEnt.rType) return false;
+
+        return (
+          cx >= item.x - 20 &&
+          cx <= item.x + item.width + 20 &&
+          cy >= item.y - 20 &&
+          cy <= item.y + item.height + 20
+        );
+      });
+    }
+
+    function highlightMatchingVehicle(rabbitEnt) {
+      clearHighlights();
+      const match = findMatchingVehicleUnder(rabbitEnt);
+      if (match) {
+        const targetEl = stage.querySelector(`.entity[data-id="${match.id}"]`);
+        if (targetEl) targetEl.classList.add('drop-target');
+      }
+    }
+
+    function clearHighlights() {
+      stage.querySelectorAll('.drop-target').forEach(el => el.classList.remove('drop-target'));
+    }
+  </script>
+</body>
+</html>
